@@ -1,0 +1,167 @@
+var vertexShaderSource = `#version 300 es
+
+// An attribute is an input (in) to a
+// vertex shader.
+// It will receive data from a buffer.
+in vec4 a_position;
+
+void main() {
+  // gl_Position is a special variable
+  // a vertex shader is responsible for
+  // setting
+  gl_Position = a_position;
+}
+`;
+
+var fragmentShaderSource = `#version 300 es
+
+// shaders don't have a defualt precision so
+// we need to pick one. highp means high precision
+precision highp float;
+
+// we need to declare an output for fragment
+// shader
+out vec4 outColor;
+
+void main() {
+  // just set the output to a constant
+  outColor = vec4(1, 0, 0.5, 1);
+}
+`;
+/**
+ * @param {WebGL2RenderingContext} gl
+ * @param {GLenum} type
+ * @param {string} source
+ * @return {WebGLSahder|null}
+ */
+function createShader(gl, type, source) {
+  var shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  var success = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
+  if (success) {
+    return shader;
+  }
+  console.log(gl.getShaderInfoLog(shader));
+  gl.deleteShader(shader);
+}
+
+/**
+ * @param {WebGL2RenderingContext} gl
+ * @param {WebGLShader} vertexShader
+ * @param {WebGLShader} fragmentShader
+ * @return {WebGLProgram|null}
+ */
+function createProgram(gl, vertexShader, fragmentShader) {
+  var program = gl.createProgram();
+  gl.attachShader(program, vertexShader);
+  gl.attachShader(program, fragmentShader);
+  gl.linkProgram(program);
+  var success = gl.getProgramParameter(program, gl.LINK_STATUS);
+  if (success) {
+    return program;
+  }
+  console.log(gl.getProgramInfoLog(program));
+  gl.deleteProgram(program);
+}
+
+function main() {
+  /** @type {HTMLCanvasElement} */
+  var canvas = document.querySelector("#c");
+
+  /** @type {WebGL2RenderingContext|null} */
+  var gl = canvas.getContext("webgl2");
+
+  if (!gl) {
+    alert("no webgl2 context");
+    return;
+  }
+
+  /** @type {WebGLShader|null} */
+  var vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexShaderSource);
+
+  /** @type {WebGLShader|null} */
+  var fragmentShader = createShader(
+    gl,
+    gl.FRAGMENT_SHADER,
+    fragmentShaderSource,
+  );
+
+  var program = createProgram(gl, vertexShader, fragmentShader);
+
+  // we need to get the attribute location we have
+  // decalred in vertex shader
+  var positionAttributeLocation = gl.getAttribLocation(program, "a_position");
+
+  // create a buffer to set data
+  var positionBuffer = gl.createBuffer();
+
+  // bind it to ARRAY_BUFFER (likely ARRAY_BUFFER = positionBuffer)
+  gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+
+  // three 2d points
+  var positions = [0, 0, 0, 0.5, 0.7, 0];
+
+  // put data in that buffer by referencing it through the bind point.
+  // data will be copied to positionBuffer because we bind them above.
+  // gl.STATIC_DRAW is a hint to WebGL about how we will use the data,
+  // it tells WegGL we are not likely to change this data much
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+
+  // we need to tell the attribute how to get data from buffer
+
+  // 1. we need to create a collection of attribute state
+  // called Vertex Array Object (VAO)
+  var vao = gl.createVertexArray();
+
+  // 2. make it the one we're currently working with
+  gl.bindVertexArray(vao);
+
+  // 3. turn the attribute on
+  gl.enableVertexAttribArray(positionAttributeLocation);
+
+  // we need to specify how to pull the data out
+
+  // 2 components per iteration
+  var size = 2;
+  // the data is 32 bits float
+  var type = gl.FLOAT;
+  // don't normalize the data
+  var normalize = false;
+  // move forward size * sizeof(type) each iteration to get
+  // the next position
+  var stride = 0;
+  // start at the begining of the buffer
+  var offset = 0;
+
+  gl.vertexAttribPointer(
+    positionAttributeLocation,
+    size,
+    type,
+    normalize,
+    stride,
+    offset,
+  );
+
+  // clip space to screen space
+  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
+  // clear canvas
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  // choose program
+  gl.useProgram(program);
+  // Bind the attribute/buffer set we want.
+  gl.bindVertexArray(vao);
+
+  // gl.TRIANGLES tells WebGL to run fragment shader
+  // every 3 vertex shader iteration (a triangle drawed)
+  var primitiveType = gl.TRIANGLES;
+  var offset = 0;
+  // run 3 vertex shader iteration
+  var count = 3;
+  gl.drawArrays(primitiveType, offset, count);
+}
+
+main();
